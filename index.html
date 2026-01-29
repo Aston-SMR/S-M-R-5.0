@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>SMR Grand Strategy</title>
+<style>
+  :root{
+    --bg:#0f0f10;
+    --card:#1b1b1d;
+    --muted:#9aa0a6;
+    --accent:#e63946;
+    --accent-dark:#b32b36;
+    --green:#27ae60;
+    --red:#e63946;
+    --panel:#141416;
+    --key:#222;
+    --key-txt:#ddd;
+  }
+  html,body{height:100%;margin:0;background:var(--bg);color:#eee;font-family:system-ui,-apple-system,'Noto Sans TC','Microsoft JhengHei',Arial;}
+  .wrap{max-width:900px;margin:0 auto;padding:14px;}
+  header{background:linear-gradient(180deg,#0b0b0b,#111);padding:14px;border-radius:6px;text-align:center;font-weight:700;letter-spacing:1px}
+  .panel{background:var(--panel);padding:12px;margin-top:12px;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,0.6)}
+  .row{display:flex;gap:8px;align-items:center}
+  .sp{flex:1}
+  .card-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .card-slot{background:var(--card);border-radius:8px;padding:10px;min-height:70px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-weight:700;border:2px solid transparent;cursor:pointer}
+  .card-slot.selected{outline:3px solid rgba(39,174,96,0.12);border-color:rgba(39,174,96,0.28)}
+  .card-val{font-size:18px}
+  .kbd{position:fixed;left:0;right:0;bottom:0;padding:12px;background:linear-gradient(180deg,rgba(0,0,0,0),#080808);display:flex;justify-content:center}
+  .kbd-inner{max-width:900px;width:100%}
+  .keys{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+  .key{background:var(--key);color:var(--key-txt);padding:12px;border-radius:8px;text-align:center;font-weight:700;cursor:pointer;user-select:none;box-shadow:inset 0 -3px rgba(0,0,0,0.2)}
+  .key.big{grid-column:span 2}
+  .key.red{background:var(--accent);color:#fff}
+  .center{display:flex;gap:8px;align-items:center}
+  .btn{padding:8px 12px;border-radius:8px;background:#222;color:#fff;border:none;cursor:pointer}
+  .btn.warn{background:var(--accent)}
+  .stat{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .stat .box{background:#111;padding:8px;border-radius:6px;color:var(--muted);min-width:120px}
+  .big-num{font-size:20px;font-weight:700}
+  .history{margin-top:12px}
+  .hist-row{background:#101012;padding:10px;border-radius:8px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+  .badge{padding:4px 8px;border-radius:14px;font-weight:700}
+  .badge.ok{background:rgba(39,174,96,0.12);color:var(--green);border:1px solid rgba(39,174,96,0.2)}
+  .badge.bad{background:rgba(230,57,70,0.08);color:var(--red);border:1px solid rgba(230,57,70,0.15)}
+  .muted{color:var(--muted)}
+  .small{font-size:12px;color:var(--muted)}
+  .result-buttons{display:flex;gap:8px;justify-content:center;margin-top:8px}
+  .pill{padding:8px 12px;border-radius:8px;border:none;cursor:pointer}
+  .pill.blue{background:#0d47a1;color:#fff}
+  .pill.red{background:var(--accent)}
+  .pill.gray{background:#2a2a2a}
+  /* responsive */
+  @media (max-width:640px){
+    .card-grid{grid-template-columns:repeat(3,1fr)}
+    .keys{grid-template-columns:repeat(4,1fr)}
+    .key.big{grid-column:span 2}
+  }
+  /* scrollable history area if needed */
+  .hist-list{max-height:320px;overflow:auto;padding-right:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>SMR Grand Strategy</header>
+
+  <!-- current input / information -->
+  <div class="panel" id="top-panel">
+    <div class="row" style="margin-bottom:8px">
+      <div class="sp muted small">目前輸入： </div>
+      <div class="small muted">（點上方卡位切換選擇）</div>
+    </div>
+
+    <!-- card slots -->
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <div style="flex:1">
+        <div class="muted small">閒 家（PLAYER）</div>
+        <div class="card-grid" id="player-grid" style="margin-top:8px">
+          <!-- positions will be injected -->
+        </div>
+      </div>
+      <div style="flex:1">
+        <div class="muted small">莊 家（BANKER）</div>
+        <div class="card-grid" id="banker-grid" style="margin-top:8px">
+          <!-- positions injected -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- S M R display -->
+  <div class="panel" id="smr-panel">
+    <div class="row">
+      <div class="sp">
+        <div style="font-weight:700;margin-bottom:6px">建議（S / M / R）</div>
+        <div class="stat" id="smr-stats">
+          <div class="box" id="s-box">S：<span id="s-score">0</span> → <span id="s-sug">-</span></div>
+          <div class="box" id="m-box">M：公牌 <span id="m-public">0</span> 張 ｜ 差 <span id="m-diff">0</span> → <span id="m-sug">-</span></div>
+          <div class="box" id="r-box">R：尾數和 <span id="r-sum">0</span> ｜ 翻邊 <span id="r-flip">否</span> → <span id="r-sug">-</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:12px">
+      <div class="muted small">實際結果：</div>
+      <div class="result-buttons">
+        <button class="pill blue" id="btn-player">開閒</button>
+        <button class="pill red" id="btn-banker">開莊</button>
+        <button class="pill gray" id="btn-tie">和</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- big numbers / matrix + run -->
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <div class="small muted">快速鍵盤（選一格後按此輸入）</div>
+      <div class="small muted">最多 6 張（閒1 閒2 莊1 莊2 閒3 莊3）</div>
+    </div>
+
+    <div style="margin-top:10px">
+      <div class="card-grid" style="grid-template-columns:repeat(4,1fr)" id="all-slots">
+        <!-- blank area for layout (we render all 6) -->
+      </div>
+    </div>
+  </div>
+
+  <!-- history -->
+  <div class="panel history">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <div style="font-weight:700">牌局紀錄</div>
+      <div>
+        <button class="btn" id="exportBtn">匯出</button>
+        <button class="btn" id="importBtn">匯入</button>
+        <button class="btn" id="clearBtn">清除全部紀錄</button>
+      </div>
+    </div>
+    <div class="hist-list" id="historyList"></div>
+  </div>
+
+</div>
+
+<!-- keyboard (fixed bottom) -->
+<div class="kbd" id="kbd">
+  <div class="kbd-inner">
+    <div class="keys" id="keyboard">
+      <!-- keys rendered by JS -->
+    </div>
+  </div>
+</div>
+
+<script>
+/*
+  SMR Frontend implementation
+  - Data model: 6 slots, order: P1,P2,B1,B2,P3,B3
+  - localStorage saving of history
+  - S/M/R computation per user rules
+*/
+
+/* ---------- Utilities ---------- */
+const qs = s => document.querySelector(s);
+const qsa = s => Array.from(document.querySelectorAll(s));
+const SLOT_IDS = ['P1','P2','B1','B2','P3','B3']; // index mapping
+const PUBLIC_SET = new Set(['10','J','Q','K']);
+const VALUE_MAP = { 'A':1, 'J':0,'Q':0,'K':0,'10':0 }; // for M and R we treat public as 0
+const S_SCORE_MAP = { '8':4, '9':3, 'A':3, '2':2,'3':2,'4':1,'5':1, '1':3 }; // '1' only for safety
+
+function normalizeCard(code){
+  // Accept already formatted codes (A,2..10,J,Q,K) - also accept lower cases
+  if(!code) return null;
+  code = String(code).toUpperCase().trim();
+  if(code === '1') return 'A';
+  if(code === '11') return 'J';
+  if(code === '12') return 'Q';
+  if(code === '13') return 'K';
+  if(code === 'A' || code==='J'||code==='Q'||code==='K'||code==='10') return code;
+  if(/^([2-9])$/.test(code)) return code;
+  return null;
+}
+
+function isPublic(c){ return PUBLIC_SET.has(c); }
+function cardDisplay(c){ return c === null ? '' : c; }
+
+/* ---------- State ---------- */
+let slots = [null,null,null,null,null,null]; // store card codes or 'NO' for 不補
+let selectedIndex = 0; // which slot is selected
+let history = []; // array of records {slots:[...], sSug:'閒'||'莊', mSug, rSug, actual:'閒'||'莊'||'和', timestamp }
+const STORAGE_KEY = 'SMR_HISTORY_V1';
+
+/* ---------- DOM Elements ---------- */
+const playerGrid = qs('#player-grid');
+const bankerGrid = qs('#banker-grid');
+const allSlotsDiv = qs('#all-slots');
+const smrStats = {
+  sScore: qs('#s-score'),
+  sSug: qs('#s-sug'),
+  mPublic: qs('#m-public'),
+  mDiff: qs('#m-diff'),
+  mSug: qs('#m-sug'),
+  rSum: qs('#r-sum'),
+  rFlip: qs('#r-flip'),
+  rSug: qs('#r-sug')
+};
+const historyList = qs('#historyList');
+const keyboardDiv = qs('#keyboard');
+
+/* ---------- Render UI ---------- */
+function renderSlots(){
+  // render two groups + full grid representation
+  playerGrid.innerHTML = '';
+  bankerGrid.innerHTML = '';
+  allSlotsDiv.innerHTML = '';
+  // We'll render: P1 P2 empty / B1 B2 empty / P3 B3 maybe in a layout - simpler: show 6 slots in allSlotsDiv
+  for(let i=0;i<6;i++){
+    const el = document.createElement('div');
+    el.className = 'card-slot';
+    if(selectedIndex===i) el.classList.add('selected');
+    el.dataset.idx = i;
+    const top = document.createElement('div');
+    top.className = 'card-val';
+    const v = slots[i];
+    top.textContent = v ? (v==='NO' ? '不補' : v) : '';
+    el.appendChild(top);
+    el.addEventListener('click', ()=>{ selectedIndex = i; renderSlots(); });
+    allSlotsDiv.appendChild(el);
+    // add to player or banker grid visually (two separate displays)
+    const sideEl = document.createElement('div');
+    sideEl.className = 'card-slot';
+    sideEl.dataset.idx = i;
+    if(selectedIndex===i) sideEl.classList.add('selected');
+    sideEl.innerHTML = `<div class="card-val">${v ? (v==='NO'?'不補':v) : ''}</div>`;
+    sideEl.addEventListener('click', ()=>{ selectedIndex=i; renderSlots(); });
+    if(i===0 || i===1 || i===4) playerGrid.appendChild(sideEl);
+    else bankerGrid.appendChild(sideEl);
+  }
+  computeAll();
+}
+
+/* ---------- Keyboard ---------- */
+const KEY_ORDER = ['A','2','3','4','5','6','7','8','9','10','J','Q','K','NO'];
+function renderKeyboard(){
+  keyboardDiv.innerHTML = '';
+  KEY_ORDER.forEach(k=>{
+    const btn = document.createElement('div');
+    btn.className = 'key' + (k==='NO' ? ' red' : '');
+    btn.textContent = (k==='NO'?'不補':k);
+    btn.addEventListener('click', ()=>{ onKeyPress(k); });
+    keyboardDiv.appendChild(btn);
+  });
+}
+function onKeyPress(key){
+  // key is one of A,2..10,J,Q,K,NO
+  if(selectedIndex === null || selectedIndex <0) selectedIndex = 0;
+  slots[selectedIndex] = key==='NO' ? 'NO' : normalizeCard(key);
+  // auto advance selection to next empty slot (optional). We'll advance to next slot if current filled.
+  let next = selectedIndex;
+  // advance if not last
+  if(selectedIndex < 5){
+    next = selectedIndex + 1;
+    selectedIndex = next;
+  }
+  saveTemp();
+  renderSlots();
+}
+
+/* ---------- S / M / R calculations ---------- */
+function computeS(){
+  // count across ALL visible cards (exclude NO and exclude public)
+  let score = 0;
+  for(const c of slots){
+    if(!c || c==='NO') continue;
+    if(isPublic(c)) continue; // public not counted for S
+    // use mapping
+    if(c==='8') score += 4;
+    else if(c==='9' || c==='A') score += 3;
+    else if(c==='2' || c==='3') score += 2;
+    else if(c==='4' || c==='5') score += 1;
+    // others 6/7 -> 0
+  }
+  const suggestion = (score > 5) ? '閒' : '莊';
+  return {score, suggestion};
+}
+
+function computeM(){
+  // Step 1 public count (10/J/Q/K)
+  let publicCount = 0;
+  let pSum = 0, bSum = 0;
+  // mapping slots -> P1,P2,B1,B2,P3,B3
+  for(let i=0;i<6;i++){
+    const c = slots[i];
+    if(!c || c==='NO') continue;
+    if(isPublic(c)){
+      publicCount++;
+      continue;
+    }
+    const val = (c==='A') ? 1 : parseInt(c,10);
+    if(i===0 || i===1 || i===4) pSum += val;
+    else bSum += val;
+  }
+  // Step 2 diff = pSum - bSum, but treat 0 as positive per your rule
+  const diff = pSum - bSum;
+  // determine sign for diff: diffSign = +1 if diff >=0 (0 is positive), else -1
+  const diffSign = (diff >= 0) ? 1 : -1;
+  // polar of public: odd -> negative, even or 0 -> positive
+  const publicPol = (publicCount % 2 === 1) ? -1 : 1;
+  const mult = publicPol * diffSign;
+  const sug = (mult > 0) ? '閒' : '莊';
+  return {publicCount, diff, suggestion: sug, publicPol, diffSign};
+}
+
+function computeR(){
+  // R: sum per side (non-public values A~9), if >10 take tail (mod 10)
+  let pSumRaw = 0, bSumRaw = 0;
+  let pCount = 0, bCount = 0;
+  let hasPublic = false;
+  for(let i=0;i<6;i++){
+    const c = slots[i];
+    if(!c || c==='NO') continue;
+    if(isPublic(c)){ hasPublic = true; continue; }
+    const val = (c==='A') ? 1 : parseInt(c,10);
+    if(i===0 || i===1 || i===4){ pSumRaw += val; pCount++; }
+    else { bSumRaw += val; bCount++; }
+  }
+  const pTail = pSumRaw % 10;
+  const bTail = bSumRaw % 10;
+  const total = pTail + bTail; // 0..18
+  let suggestion;
+  if(total >=1 && total <=9) suggestion = '閒';
+  else suggestion = '莊'; // includes 0 and 10..18 -> treat as 莊 per rule
+  // flip logic:
+  // - If exactly 4 cards total AND no public cards => flip
+  // - If any side has 5 or 6 cards => flip
+  const totalCards = slots.filter(s => s && s !== 'NO').length;
+  const flip = (totalCards === 4 && !hasPublic) || (pCount >=5 || bCount >=5);
+  const finalSug = flip ? (suggestion==='閒'?'莊':'閒') : suggestion;
+  return {pTail,bTail,total,flip, suggestion, finalSug, pCount, bCount, hasPublic};
+}
+
+/* ---------- Compute and update UI ---------- */
+function computeAll(){
+  const s = computeS();
+  smrStats.sScore.textContent = s.score;
+  smrStats.sSug.textContent = s.suggestion;
+  smrStats.sSug.style.color = s.suggestion === '閒' ? '#39e0a0' : 'var(--accent)';
+
+  const m = computeM();
+  smrStats.mPublic.textContent = m.publicCount;
+  smrStats.mDiff.textContent = m.diff;
+  smrStats.mSug.textContent = m.suggestion;
+  smrStats.mSug.style.color = m.suggestion === '閒' ? '#39e0a0' : 'var(--accent)';
+
+  const r = computeR();
+  smrStats.rSum.textContent = r.total;
+  smrStats.rFlip.textContent = r.flip? '是':'否';
+  smrStats.rSug.textContent = r.finalSug;
+  smrStats.rSug.style.color = r.finalSug === '閒' ? '#39e0a0' : 'var(--accent)';
+}
+
+/* ---------- History management ---------- */
+function loadHistory(){
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if(raw){
+    try{ history = JSON.parse(raw) || []; }catch(e){ history = []; }
+  } else history = [];
+  renderHistory();
+}
+function saveHistory(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+}
+function saveTemp(){
+  // optional: can be used to persist working slots between reloads (not implemented)
+}
+
+function pushRecord(actual){
+  // compute suggestions (final ones)
+  const s = computeS();
+  const m = computeM();
+  const r = computeR();
+  // build record
+  const rec = {
+    id: Date.now(),
+    slots: [...slots],
+    sSug: s.suggestion,
+    sScore: s.score,
+    mSug: m.suggestion,
+    mPublic: m.publicCount,
+    mDiff: m.diff,
+    rSug: r.finalSug,
+    rTotal: r.total,
+    flip: r.flip,
+    actual: actual,
+    ts: new Date().toISOString()
+  };
+  // determine correctness for each:
+  rec.sOk = (rec.sSug === actual);
+  rec.mOk = (rec.mSug === actual);
+  rec.rOk = (rec.rSug === actual);
+  // add to head
+  history.unshift(rec);
+  saveHistory();
+  renderHistory();
+  // clear slots for next round
+  slots = [null,null,null,null,null,null];
+  selectedIndex = 0;
+  renderSlots();
+}
+
+function renderHistory(){
+  historyList.innerHTML = '';
+  if(history.length === 0){
+    historyList.innerHTML = '<div class="small muted">目前無紀錄</div>';
+    return;
+  }
+  for(const rec of history){
+    const row = document.createElement('div');
+    row.className = 'hist-row';
+    // left: content
+    const left = document.createElement('div');
+    left.style.flex='1';
+    // show id and slot summary
+    const slotTxt = rec.slots.map(s => s ? (s==='NO'? '不補': s) : '-').join(' ');
+    left.innerHTML = `<div style="font-weight:700">#${new Date(rec.ts).toLocaleString()} &nbsp; ${slotTxt}</div>
+      <div class="small muted">S:${rec.sSug} M:${rec.mSug} R:${rec.rSug} ｜ 實際：${rec.actual}</div>`;
+    // right: badges for S M R correctness
+    const right = document.createElement('div');
+    right.style.display='flex';
+    right.style.gap='6px';
+    const sB = document.createElement('div');
+    sB.className = 'badge ' + (rec.sOk ? 'ok' : 'bad');
+    sB.textContent = 'S ' + (rec.sOk ? '準' : '失敗');
+    const mB = document.createElement('div');
+    mB.className = 'badge ' + (rec.mOk ? 'ok' : 'bad');
+    mB.textContent = 'M ' + (rec.mOk ? '準' : '失敗');
+    const rB = document.createElement('div');
+    rB.className = 'badge ' + (rec.rOk ? 'ok' : 'bad');
+    rB.textContent = 'R ' + (rec.rOk ? '準' : '失敗');
+    right.appendChild(sB); right.appendChild(mB); right.appendChild(rB);
+    row.appendChild(left); row.appendChild(right);
+    historyList.appendChild(row);
+  }
+}
+
+/* ---------- Buttons ---------- */
+qs('#btn-player').addEventListener('click', ()=>{ pushRecord('閒'); });
+qs('#btn-banker').addEventListener('click', ()=>{ pushRecord('莊'); });
+qs('#btn-tie').addEventListener('click', ()=>{ pushRecord('和'); });
+
+qs('#clearBtn').addEventListener('click', ()=>{
+  if(confirm('確定要清除全部紀錄嗎？')){ history = []; saveHistory(); renderHistory(); }
+});
+qs('#exportBtn').addEventListener('click', ()=>{
+  const data = JSON.stringify(history, null, 2);
+  const blob = new Blob([data], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'smr-history.json';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+qs('#importBtn').addEventListener('click', ()=>{
+  const input = document.createElement('input'); input.type='file'; input.accept='.json';
+  input.onchange = e => {
+    const f = e.target.files[0];
+    if(!f) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try{
+        const parsed = JSON.parse(ev.target.result);
+        if(Array.isArray(parsed)){
+          history = parsed.concat(history); // prepend imported -> older first? you choose
+          saveHistory(); renderHistory();
+          alert('匯入成功');
+        } else alert('檔案格式錯誤');
+      }catch(err){ alert('讀取失敗: '+err); }
+    };
+    reader.readAsText(f);
+  };
+  input.click();
+});
+
+/* ---------- Init ---------- */
+function init(){
+  // create initial slots UI and keyboard
+  renderKeyboard();
+  // init empty slots
+  slots = [null,null,null,null,null,null];
+  selectedIndex = 0;
+  renderSlots();
+  loadHistory();
+}
+init();
+
+/* ---------- Extra: allow tapping a slot on main panel to select (we already bind) ---------- */
+
+// Accessibility: support keyboard left/right? (optional)
+document.addEventListener('keydown', (e)=>{
+  if(e.key === 'ArrowRight'){ selectedIndex = Math.min(5, selectedIndex+1); renderSlots(); }
+  if(e.key === 'ArrowLeft'){ selectedIndex = Math.max(0, selectedIndex-1); renderSlots(); }
+  // numeric input from keyboard
+  const map = {'1':'1','2':'2','3':'3','4':'4','5':'5','6':'6','7':'7','8':'8','9':'9','0':'10'};
+  if(map[e.key]){
+    onKeyPress(map[e.key]);
+    e.preventDefault();
+  }
+  if(e.key.toLowerCase() === 'a'){ onKeyPress('A'); }
+  if(e.key.toLowerCase() === 'j'){ onKeyPress('J'); }
+  if(e.key.toLowerCase() === 'q'){ onKeyPress('Q'); }
+  if(e.key.toLowerCase() === 'k'){ onKeyPress('K'); }
+});
+</script>
+</body>
+</html>
